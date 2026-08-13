@@ -554,6 +554,23 @@ select:focus-visible {
   cursor: help;
 }
 
+/* Control bar sitting between a section label and its tile grid. */
+.tile-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+}
+.tile-controls label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #555;
+}
+.tile-controls .control { width: auto; min-width: 190px; }
+.tile-controls .caption { margin: 0; }
+
 /* ---- empty state ---- */
 .empty-state {
   border: 1px dashed #999;

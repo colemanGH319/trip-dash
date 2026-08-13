@@ -11,11 +11,32 @@
 
   /* ---- flights mock configuration -------------------------------------
    * ALL OF THIS IS INVENTED. There is no flight API in v1. Prices are a base
-   * fare scaled by season and duration is derived from great-circle distance.
-   * Change FLIGHT_ORIGIN if you're not flying out of New York. */
-  const FLIGHT_ORIGIN = { name: 'New York (JFK)', lat: 40.64, lon: -73.78 };
+   * fare scaled by season and origin distance; duration is derived from
+   * great-circle distance. Origin is user-selectable from ORIGINS below. */
+  const ORIGINS = [
+    { id: 'jfk', name: 'New York (JFK)',    lat: 40.64, lon: -73.78 },
+    { id: 'ewr', name: 'Newark (EWR)',      lat: 40.69, lon: -74.17 },
+    { id: 'bos', name: 'Boston (BOS)',      lat: 42.36, lon: -71.01 },
+    { id: 'iad', name: 'Washington (IAD)',  lat: 38.95, lon: -77.46 },
+    { id: 'mia', name: 'Miami (MIA)',       lat: 25.79, lon: -80.29 },
+    { id: 'atl', name: 'Atlanta (ATL)',     lat: 33.64, lon: -84.43 },
+    { id: 'ord', name: 'Chicago (ORD)',     lat: 41.98, lon: -87.90 },
+    { id: 'dfw', name: 'Dallas (DFW)',      lat: 32.90, lon: -97.04 },
+    { id: 'den', name: 'Denver (DEN)',      lat: 39.86, lon: -104.67 },
+    { id: 'lax', name: 'Los Angeles (LAX)', lat: 33.94, lon: -118.41 },
+    { id: 'sfo', name: 'San Francisco (SFO)', lat: 37.62, lon: -122.38 },
+    { id: 'sea', name: 'Seattle (SEA)',     lat: 47.45, lon: -122.31 }
+  ];
+  // basePrice in destinations.js was authored as a round trip from JFK, so any
+  // other origin is priced by how much further (or nearer) it is than JFK.
+  const PRICE_REFERENCE = ORIGINS[0];
   const SEASON_PRICE_MULTIPLIER = { peak: 1.35, shoulder: 1.0, off: 0.82 };
   const CRUISE_MPH = 500;
+
+  /* Representative day counts for the trip-length bands, used only to amortise
+   * the airfare. Monthly climate normals can't resolve trip length, so this is
+   * the one place the control can honestly change a number. */
+  const TRIP_DAYS = { '3-5': 4, '7-10': 8, '11-14': 12, '15+': 16 };
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -281,28 +302,38 @@
     return 2 * R * Math.asin(Math.sqrt(h));
   }
 
-  function renderFlightTiles(container, selected, months) {
+  function renderFlightTiles(container, selected, months, state) {
     if (!selected.length) {
       container.innerHTML = padSlots([], 3);
       return;
     }
 
+    const origin = ORIGINS.find(o => o.id === state.origin) || ORIGINS[0];
+    const days = TRIP_DAYS[state.tripLength] || 8;
+
     const cells = selected.map(r => {
       const d = r.dest;
       const season = seasonFor(d, months);
-      const miles = Math.round(haversineMiles(FLIGHT_ORIGIN, d));
+      const miles = Math.round(haversineMiles(origin, d));
       const stops = miles > 7000 ? 2 : miles > 3500 ? 1 : 0;
       // Round to quarter-hours in minutes, THEN split — rounding the fractional
       // part on its own can round up to a full 60 and print "11h 60m".
       const totalMin = Math.round((miles / CRUISE_MPH + stops * 1.75) * 4) * 15;
       const h = Math.floor(totalMin / 60), min = totalMin % 60;
-      const price = Math.round((d.basePrice * SEASON_PRICE_MULTIPLIER[season]) / 10) * 10;
+      /* Fares scale sublinearly with distance — a flight twice as far is not
+       * twice the price — so the origin adjustment is damped rather than a raw
+       * mileage ratio. Still invented; still behind the MOCK band. */
+      const refMiles = Math.max(1, haversineMiles(PRICE_REFERENCE, d));
+      const originFactor = Math.pow(miles / refMiles, 0.6);
+      const price = Math.round((d.basePrice * SEASON_PRICE_MULTIPLIER[season] * originFactor) / 10) * 10;
+      const perDay = Math.round(price / days);
 
       return `<section class="box flights-box">
         <h2>${esc(d.name)}<br><span class="city-country">${esc(d.country)}</span></h2>
         <div class="mock-band">MOCK DATA &mdash; NOT REAL PRICING</div>
-        <div class="stat-line"><span class="k">from</span><span class="v">${esc(FLIGHT_ORIGIN.name)}</span></div>
+        <div class="stat-line"><span class="k">from</span><span class="v">${esc(origin.name)}</span></div>
         <div class="stat-line"><span class="k">est. round trip</span><span class="v">~$${price.toLocaleString()}</span></div>
+        <div class="stat-line"><span class="k">airfare per day</span><span class="v">~$${perDay.toLocaleString()} &times; ${days}d</span></div>
         <div class="stat-line"><span class="k">est. travel time</span><span class="v">~${h}h ${min}m</span></div>
         <div class="stat-line"><span class="k">stops</span><span class="v">${stops === 0 ? 'nonstop' : stops + ' stop' + (stops > 1 ? 's' : '')}</span></div>
         <div class="stat-line"><span class="k">great-circle distance</span><span class="v">${miles.toLocaleString()} mi</span></div>
@@ -315,6 +346,6 @@
 
   root.RENDER = {
     renderMap, renderRankedList, renderClimateTiles, renderSeasonalityTiles, renderFlightTiles,
-    FLIGHT_ORIGIN
+    ORIGINS
   };
 })(window);

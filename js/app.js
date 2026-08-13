@@ -32,6 +32,7 @@
     tempMin: 75,
     tempMax: 90,
     seasonWeight: 'ignore',   // ranking starts as pure climate fit
+    origin: 'jfk',
     selected: []
   };
 
@@ -65,6 +66,11 @@
     $('year-select').value = String(state.year);
   }
 
+  function buildOriginSelect() {
+    $('origin-select').innerHTML = RENDER.ORIGINS
+      .map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+  }
+
   function buildChips() {
     $('chip-row').innerHTML = Object.entries(RANK.PRESETS).map(([key, p]) =>
       `<button type="button" class="pref-chip" data-chip="${key}"
@@ -93,6 +99,7 @@
 
     $('year-select').value = String(state.year);
     $('trip-length').value = state.tripLength;
+    $('origin-select').value = state.origin;
     $('start-date').value = state.startDate;
     $('end-date').value = state.endDate;
 
@@ -153,7 +160,7 @@
     RENDER.renderMap($('map-container'), ranked, state.selected);
     RENDER.renderClimateTiles($('climate-grid'), selectedResults, state, months, CLIMATE);
     RENDER.renderSeasonalityTiles($('seasonality-grid'), selectedResults, months);
-    RENDER.renderFlightTiles($('flights-grid'), selectedResults, months);
+    RENDER.renderFlightTiles($('flights-grid'), selectedResults, months, state);
   }
 
   /* ================= events ================= */
@@ -204,6 +211,7 @@
 
   $('year-select').addEventListener('change', e => { state.year = Number(e.target.value); render(); });
   $('trip-length').addEventListener('change', e => { state.tripLength = e.target.value; render(); });
+  $('origin-select').addEventListener('change', e => { state.origin = e.target.value; render(); });
   $('start-date').addEventListener('change', e => { state.startDate = e.target.value; render(); });
   $('end-date').addEventListener('change', e => { state.endDate = e.target.value; render(); });
 
@@ -239,6 +247,7 @@
 
   buildMonthGrid();
   buildYearSelect();
+  buildOriginSelect();
   buildChips();
   render();
 
