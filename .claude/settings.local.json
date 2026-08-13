@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node /private/tmp/claude-501/-Users-matthewcoleman-Documents-projects-trip-dash/14349a64-e776-4ecc-98d9-307abd20ef8b/scratchpad/shoot.mjs)"
+    ]
+  }
+}

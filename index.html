@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where/When — Travel Research Console</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="app-header">
+    <h1>WHERE/WHEN — Travel Research Console</h1>
+    <div class="meta">v1 &middot; climate data: ERA5 reanalysis, 2015&ndash;2024 normals</div>
+  </header>
+
+  <!-- ============================================================
+       STEPS 1 + 2 — the two primary inputs. Everything below is
+       derived from these; nothing here depends on anything else.
+       ============================================================ -->
+  <div class="primary-inputs">
+
+    <section class="box" aria-labelledby="date-h">
+      <h2 id="date-h">1 &middot; Date / Travel Window</h2>
+      <p class="caption">When you're willing to travel. Primary input &mdash; drives everything below.</p>
+
+      <div class="date-window-controls">
+        <div class="field-row">
+          <span class="visually-hidden" id="mode-label">Date entry mode</span>
+          <div class="toggle-group" role="group" aria-labelledby="mode-label">
+            <button type="button" class="toggle-btn" id="mode-flexible" data-mode="flexible" aria-pressed="true">Flexible window</button>
+            <button type="button" class="toggle-btn" id="mode-exact" data-mode="exact" aria-pressed="false">Exact dates</button>
+          </div>
+        </div>
+
+        <!-- Flexible mode -->
+        <div id="flexible-fields">
+          <div class="field-row" style="align-items: flex-start;">
+            <label id="months-label" for="month-grid">Month(s)</label>
+            <div class="month-grid" id="month-grid" role="group" aria-labelledby="months-label"></div>
+          </div>
+          <div class="field-row" style="margin-top: 8px;">
+            <label for="year-select">Year</label>
+            <select class="control" id="year-select"></select>
+          </div>
+          <div class="field-row" style="margin-top: 8px;">
+            <label for="trip-length">Trip length</label>
+            <select class="control" id="trip-length">
+              <option value="3-5">3&ndash;5 days</option>
+              <option value="7-10" selected>7&ndash;10 days</option>
+              <option value="11-14">11&ndash;14 days</option>
+              <option value="15+">15+ days</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Exact mode -->
+        <div id="exact-fields" hidden>
+          <div class="field-row">
+            <label for="start-date">Start date</label>
+            <input class="control" type="date" id="start-date">
+          </div>
+          <div class="field-row" style="margin-top: 8px;">
+            <label for="end-date">End date</label>
+            <input class="control" type="date" id="end-date">
+          </div>
+          <p class="caption" id="exact-summary" style="margin: 8px 0 0;"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="box" aria-labelledby="climate-h">
+      <h2 id="climate-h">2 &middot; Climate Preference</h2>
+      <p class="caption">
+        The kind of weather you want (not the same as the Climate &amp; Weather tiles below,
+        which report what a destination actually gets). Picking a chip re-seeds the
+        temperature range; you can then adjust it freely.
+      </p>
+
+      <div class="chip-row" id="chip-row" role="group" aria-label="Climate preference"></div>
+
+      <div class="temp-range-control">
+        <div class="label-row">
+          <span>Target daytime high</span>
+          <span id="temp-range-readout">75&deg;F &ndash; 90&deg;F</span>
+        </div>
+        <div class="range-pair">
+          <div class="temp-range-track"><div class="temp-range-fill" id="temp-range-fill"></div></div>
+          <label class="visually-hidden" for="temp-min">Minimum target temperature</label>
+          <input type="range" id="temp-min" min="0" max="110" step="1" value="75">
+          <label class="visually-hidden" for="temp-max">Maximum target temperature</label>
+          <input type="range" id="temp-max" min="0" max="110" step="1" value="90">
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="funnel-arrow">&darr; generates &darr;</div>
+
+  <!-- ============================================================
+       STEP 3 — ranked output of steps 1+2.
+       ============================================================ -->
+  <section class="box ranked-box" aria-labelledby="ranked-h">
+    <div class="ranked-header-row">
+      <h2 id="ranked-h">3 &middot; Ranked Destinations</h2>
+      <div class="selection-counter" id="selection-counter" aria-live="polite">0/3 selected</div>
+    </div>
+    <p class="caption" id="ranked-caption">
+      Ordered by fit against your date window and climate preference.
+      Select up to 3 to send to the comparison tiles below.
+    </p>
+
+    <div class="ranked-list" id="ranked-list"></div>
+
+    <p class="caption" style="margin: 10px 0 0;">
+      Showing the top 8 of <span id="pool-size">&mdash;</span> candidates.
+      At 3/3 the remaining rows lock &mdash; deselect one to swap.
+    </p>
+    <div class="reactivity">&#8635; re-ranks when date window or climate preference changes</div>
+  </section>
+
+  <div class="funnel-arrow">&darr; selected sent to &darr;</div>
+
+  <!-- ============================================================
+       STEP 4 — map of the whole ranked set, selection highlighted.
+       ============================================================ -->
+  <div class="section-label"><span class="num">4</span> Map</div>
+  <section class="box map-box" aria-labelledby="map-h">
+    <h2 id="map-h" class="visually-hidden">Map of ranked destinations</h2>
+    <div id="map-container"></div>
+    <div class="map-legend">
+      <span><span class="dot filled"></span>selected</span>
+      <span><span class="dot"></span>ranked, not selected</span>
+    </div>
+    <div class="reactivity">&#8635; pins update when ranked list or selection changes</div>
+  </section>
+
+  <!-- ============================================================
+       STEPS 5-7 — side-by-side comparison of the selected set.
+       ============================================================ -->
+  <div class="section-label"><span class="num">5</span> Climate &amp; Weather</div>
+  <div class="compare-grid" id="climate-grid"></div>
+  <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
+
+  <div class="section-label"><span class="num">6</span> Seasonality &amp; Pricing</div>
+  <div class="compare-grid" id="seasonality-grid"></div>
+  <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
+
+  <div class="section-label"><span class="num">7</span> Flights</div>
+  <div class="compare-grid" id="flights-grid"></div>
+  <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
+
+  <footer class="changelog">
+    <h2>Data provenance</h2>
+    <p>
+      <strong>Climate &amp; Weather</strong> is <span id="provenance-counts">&mdash;</span>.
+      Observed data is 2015&ndash;2024 daily records from the ERA5 reanalysis archive (Open-Meteo),
+      reduced to per-month normals; &ldquo;rain chance&rdquo; is the share of days in that month
+      recording &ge;1mm of precipitation.
+      Estimated destinations are <strong>modelled</strong> from each location&rsquo;s documented climate
+      &mdash; they carry an <span class="est-tag">est.</span> tag in the ranked list and a banner on their tile.
+      Open-Meteo rate-limits long historical pulls, so the fetch takes several passes;
+      re-run <code>node scripts/fetch-climate.mjs</code> until it completes, then
+      <code>node scripts/estimate-climate.mjs</code>, to replace every estimate with observations.
+    </p>
+    <p>
+      <strong>Seasonality &amp; Pricing</strong> is hand-authored per destination &mdash; researched
+      peak/shoulder/off months, not derived from the climate data. Crowd season and
+      nice-weather season are related but not the same thing.
+    </p>
+    <p>
+      <strong>Flights</strong> is <strong>mock data</strong> &mdash; prices are modelled from a base fare
+      and the season, not fetched from any airline. Do not use it to make a booking decision.
+      Real flight pricing is out of scope for v1.
+    </p>
+  </footer>
+
+</div>
+
+<script src="js/destinations.js"></script>
+<script src="js/worldmap.js"></script>
+<script src="js/climate-data.js"></script>
+<script src="js/rank.js"></script>
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

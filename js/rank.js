@@ -1,0 +1,203 @@
+/* rank.js — the scoring engine.
+ *
+ * Deliberately pure functions over (state, destinations, climate) so the
+ * ranking can be reasoned about and spot-checked in isolation from any DOM.
+ * This is where the product's judgment actually lives: if the top 8 for a given
+ * query isn't defensible, the numbers below are what to argue with.
+ */
+(function (root) {
+  'use strict';
+
+  /* ---- Climate preference presets -------------------------------------
+   *
+   * Design note: the chip and the temperature slider would double-count each
+   * other if both independently drove the temperature score. So they're split —
+   * the chip OWNS the non-temperature judgment (how much rain ruins this kind of
+   * trip, whether snow is the point), and merely SEEDS the slider's default
+   * range. Once seeded, the slider is the sole authority on temperature, and the
+   * user is free to drag it away from the preset. The two inputs cooperate
+   * instead of fighting.
+   */
+  const PRESETS = {
+    'warm-sunny': {
+      label: 'Warm & sunny',
+      range: [75, 90],
+      // Rain is the whole failure mode for this trip type — weight it hard.
+      rainWeight: 0.75
+    },
+    'hot-humid': {
+      label: 'Hot & humid',
+      range: [82, 100],
+      // If you asked for humid, afternoon downpours are expected, not a defect.
+      rainWeight: 0.20
+    },
+    'mild': {
+      label: 'Mild',
+      range: [62, 78],
+      rainWeight: 0.50,
+      // "Mild" implies steady, not just moderate-on-average — punish big daily swing.
+      swingWeight: 0.45
+    },
+    'cool': {
+      label: 'Cool',
+      range: [45, 62],
+      rainWeight: 0.40
+    },
+    'snowy': {
+      label: 'Snowy',
+      range: [20, 40],
+      // Precipitation is the point here, so it carries almost no penalty...
+      rainWeight: 0.05,
+      // ...and instead we require actual snow-making conditions: cold nights
+      // AND enough moisture. Cold-and-bone-dry is not a snowy destination.
+      requiresSnow: true
+    }
+  };
+
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  const MONTH_ABBR = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
+  // Being too hot is a slightly worse miss than being too cold — you can add a
+  // layer, you can't remove your skin.
+  const OVER_TEMP_WEIGHT = 2.6;
+  const UNDER_TEMP_WEIGHT = 2.0;
+
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const mean = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+
+  /* Which calendar months (1-12) does the current date window touch? */
+  function monthsForState(state) {
+    if (state.mode === 'exact' && state.startDate && state.endDate) {
+      const start = new Date(state.startDate + 'T00:00:00');
+      const end = new Date(state.endDate + 'T00:00:00');
+      if (isNaN(start) || isNaN(end) || end < start) return [];
+      const months = [];
+      const cur = new Date(start.getFullYear(), start.getMonth(), 1);
+      while (cur <= end) {
+        months.push(cur.getMonth() + 1);
+        cur.setMonth(cur.getMonth() + 1);
+      }
+      return [...new Set(months)];
+    }
+    return [...(state.months || [])].sort((a, b) => a - b);
+  }
+
+  /* Average a destination's monthly normals across the months in play. */
+  function normalsFor(destId, months, climate) {
+    const rows = months.map(m => climate[destId] && climate[destId][m - 1]).filter(Boolean);
+    if (!rows.length) return null;
+    return {
+      high: Math.round(mean(rows.map(r => r.high))),
+      low: Math.round(mean(rows.map(r => r.low))),
+      rainPct: Math.round(mean(rows.map(r => r.rainPct))),
+      precipMm: Math.round(mean(rows.map(r => r.precipMm)))
+    };
+  }
+
+  /* Thresholds are deliberately strict. An earlier, looser set labelled 7 of the
+   * top 8 "excellent" on a typical query, which makes the word carry no
+   * information — if everything is excellent the ranking is doing the work
+   * alone and the label is decoration. These give a visible spread instead. */
+  function bucketFor(score) {
+    if (score >= 88) return 'excellent';
+    if (score >= 74) return 'strong';
+    if (score >= 60) return 'good';
+    if (score >= 42) return 'moderate';
+    return 'weak';
+  }
+
+  /* One-line "why this ranked here", in the wireframe's established voice.
+   * At most one qualifier so the row stays scannable. */
+  function rationaleFor(bucket, n, state, preset) {
+    // Below freezing that precipitation is falling as snow, so calling it "rain
+    // chance" in a snow-seeking query is actively misleading.
+    const wetLabel = preset.requiresSnow ? 'precip days' : 'rain chance';
+    const base = `${bucket} match: avg ${n.high}°F, ~${n.rainPct}% ${wetLabel}`;
+    let qualifier = '';
+
+    if (preset.requiresSnow && n.low > 34) qualifier = 'likely too mild for snow';
+    else if (preset.requiresSnow && (n.precipMm < 30 || n.rainPct < 22)) qualifier = 'cold but dry — little snowfall';
+    else if (n.high > state.tempMax + 3) qualifier = 'warmer than target';
+    else if (n.high < state.tempMin - 3) qualifier = 'cooler than target';
+    else if (!preset.requiresSnow && n.rainPct >= 55) qualifier = 'frequent rain';
+    else if (!preset.requiresSnow && n.rainPct <= 8) qualifier = 'very dry';
+    else if (preset.swingWeight && n.high - n.low > 30) qualifier = 'big day/night swing';
+
+    return qualifier ? `${base} — ${qualifier}` : base;
+  }
+
+  function scoreDestination(dest, state, climate, months) {
+    const preset = PRESETS[state.chip] || PRESETS['warm-sunny'];
+    const n = normalsFor(dest.id, months, climate);
+    if (!n) return null;
+
+    let penalty = 0;
+
+    // 1. Temperature — zero inside the target band, linear outside it.
+    if (n.high > state.tempMax) penalty += (n.high - state.tempMax) * OVER_TEMP_WEIGHT;
+    else if (n.high < state.tempMin) penalty += (state.tempMin - n.high) * UNDER_TEMP_WEIGHT;
+
+    // 2. Rain, weighted by how much this trip type cares.
+    penalty += n.rainPct * preset.rainWeight;
+
+    // 3. "Mild" also wants stability, not just a moderate average.
+    if (preset.swingWeight) {
+      penalty += Math.max(0, (n.high - n.low) - 20) * preset.swingWeight;
+    }
+
+    // 4. "Snowy" needs cold nights AND moisture; missing either is disqualifying-ish.
+    if (preset.requiresSnow) {
+      penalty += Math.max(0, n.low - 30) * 2.2;
+      penalty += Math.max(0, 30 - n.precipMm) * 0.5;
+      // Cold alone isn't snowy. Without this, a dry continental winter (Seoul in
+      // January: right in the temperature band, but only ~10% of days see any
+      // precipitation) outranks places that actually get buried, like Sapporo.
+      penalty += Math.max(0, 35 - n.rainPct) * 0.5;
+    }
+
+    const score = clamp(Math.round(100 - penalty), 0, 100);
+    const bucket = bucketFor(score);
+
+    return {
+      dest,
+      normals: n,
+      score,
+      bucket,
+      rationale: rationaleFor(bucket, n, state, preset)
+    };
+  }
+
+  /* Full ranking, best first. Ties broken by name so ordering is stable across
+   * renders rather than depending on array order. */
+  function rank(state, destinations, climate) {
+    const months = monthsForState(state);
+    if (!months.length) return [];
+    return destinations
+      .map(d => scoreDestination(d, state, climate, months))
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score || a.dest.name.localeCompare(b.dest.name));
+  }
+
+  /* Which season bucket does the current window fall in for a destination?
+   * A window spanning several months takes the most-crowded month it touches —
+   * if any part of the trip lands in peak season, prices and crowds follow. */
+  function seasonFor(dest, months) {
+    if (months.some(m => dest.peak.includes(m))) return 'peak';
+    if (months.some(m => dest.shoulder.includes(m))) return 'shoulder';
+    return 'off';
+  }
+
+  function describeWindow(state) {
+    const months = monthsForState(state);
+    if (!months.length) return 'no dates set';
+    if (state.mode === 'exact') return `${state.startDate} → ${state.endDate}`;
+    if (months.length === 1) return `${MONTH_NAMES[months[0] - 1]} ${state.year}`;
+    return months.map(m => MONTH_NAMES[m - 1].slice(0, 3)).join(', ') + ` ${state.year}`;
+  }
+
+  root.RANK = {
+    PRESETS, MONTH_NAMES, MONTH_ABBR,
+    rank, scoreDestination, monthsForState, normalsFor, seasonFor, describeWindow
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
