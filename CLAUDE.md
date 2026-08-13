@@ -23,11 +23,13 @@ Answers **"where and when should I go"** only. Explicitly out of scope for v1: i
 2. User sets a climate preference (categorical chips + target temp range) — second primary input.
 3. These two generate a **ranked list** of ~8 candidate destinations with a one-line match rationale each.
 4. User selects **up to 3** from that ranked list (not free-text add/remove — this changed from an earlier version).
-5. Comparison tiles below render side-by-side data for the selected 3: climate & weather (avg temp, rain chance), seasonality & pricing (peak/shoulder/off-season + relative price), and flights (placeholder, not yet functional). A map tile shows pins for all ranked candidates, selected ones visually distinguished.
+5. Comparison tiles below render side-by-side data for the selected 3: climate & weather (avg temp, rain chance), seasonality & pricing (peak/shoulder/off-season + relative price), and flights (functional, but modelled — see below). A map tile shows pins for all ranked candidates, selected ones visually distinguished.
+
+**Added 2026-08-13**, between steps 2 and 3: an optional **Crowds & Price** control (`ignore` / `some` / `a lot`). Deliberately subordinate to the two primary inputs — at `ignore` the ranking is bit-for-bit pure climate. It exists because the persona wants to *see* the trade-off, not have it made for him.
 
 ## Tech decisions so far
 
-- V1 is a simple static site (no heavy backend) — but must use **real historical climate data**, not mocked, since the point is helping Matt make a real decision (he has a real, wide-open trip in Jan 2027, only constraint "warm weather"). Climate API not yet chosen.
+- V1 is a simple static site (no heavy backend) — but must use **real historical climate data**, not mocked, since the point is helping Matt make a real decision (he has a real, wide-open trip in Jan 2027, only constraint "warm weather"). Climate API is **Open-Meteo's ERA5 archive** (no key required); all 54 destinations now carry observed normals.
 - Seasonality/pricing and flights can stay rougher/mocked longer than climate.
 - No monetization, accounts, or booking integration in v1.
 
@@ -56,9 +58,23 @@ Working static site at `index.html` — no build step, no dependencies, no frame
 - Loose time-box on iterative review loops (~10 minutes); check in with Matt if a round runs long rather than open-ended iterating.
 - He reacts well to being told the honest trade-off/judgment calls a subagent made, not just the final result.
 
+## Done 2026-08-13
+
+The repo is now a **git repository** (it wasn't before — the baseline commit is `ff2e602`).
+
+- **Climate fetch is complete: 54/54 observed, 0 estimated.** Two bugs were fixed first, both of which only fire on a *successful* full fetch:
+  - `fetch-climate.mjs` never emitted `CLIMATE_SOURCE`, so completing the fetch would have made the footer claim "0 of 54 observed" — the exact inverse of the truth.
+  - It also deleted `.climate-cache.json` on success, which made the documented `fetch` → `estimate` sequence impossible (the observed cities have no `ANCHORS` rows). **The cache is now retained and should stay that way** — it is the accumulated observation record.
+  - Retiring the estimates mattered: the old cosine model under-estimated January monsoon rain by up to 23pp, which had flattered Chiang Mai (#3 → #8) and Luang Prabang (#5 → #9) in the live Jan/warm-sunny query. Temperature modelling had been fine (~1.5°F MAE); rain was the weak link.
+- **Crowds & Price weighting** added to `rank.js` as a delta on a finished climate score, so climate and season stay separable in both the model and the UI. Regression-checked: `ignore` reproduces the pure-climate ordering exactly.
+- **`Trip length` decided**: it cannot honestly affect climate ranking (normals are monthly), so it now amortises airfare into a per-day figure in the flights tile instead.
+- **`state.year` was inert** — it now labels the query via `describeWindow`, which had been exported but never called.
+- **Flights stay mocked** (per Matt's call) but are configurable: 12-airport origin picker, price scaled off the JFK-authored `basePrice` by a damped distance ratio. `MOCK DATA` band retained.
+- **Visual design pass** done — real type scale and semantic colour, same density. Ochre is now reserved *exclusively* for "modelled, not measured"; red + hatch exclusively for "invented". Previously ochre also coloured reactivity notes and chart furniture, which let an estimate warning read as decoration. **Keep those two treatments distinct — the app's credibility rests on it.**
+
 ## Open decisions for next session
 
-- Finish the climate fetch: re-run `node scripts/fetch-climate.mjs` until all 54 land, then `node scripts/estimate-climate.mjs`. Currently **30 observed / 24 estimated**.
-- Whether the scoring weights in `rank.js` match Matt's judgment — Jan 2027 / warm & sunny is the live test case.
-- `Trip length` is captured in state but doesn't affect scoring (normals are monthly). Decide whether it should do anything in v1.
-- Visual design pass — the build deliberately preserved v3's low-fi grayscale language.
+- Whether the scoring weights in `rank.js` match Matt's judgment — Jan 2027 / warm & sunny is still the live test case, now on real data.
+- The `some` setting on Crowds & Price cannot reorder the January top 8, because every good warm-January destination is peak season. That's a true fact about January rather than a calibration bug, but if it feels inert, the weights (`SEASON_WEIGHTS` in `rank.js`) are the dial.
+- Red now carries two meanings — "peak season" (flat clay chip) and "invented pricing" (saturated + hatched). They never co-occur in a tile and read differently, but it's the one colour call worth re-examining.
+- Not built, and not yet asked for: state persistence / shareable URLs (a reload returns to defaults), and any deployment beyond `file://`.
