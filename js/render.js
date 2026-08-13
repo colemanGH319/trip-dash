@@ -101,12 +101,24 @@
       const locked = atCap && !isSel;
       // r.rank is the destination's true position in the full ranking, which is
       // not the row index once out-of-top-8 selections are pinned into the list.
+      /* The score is shown split rather than as one number: the climate figure is
+       * what the rationale line actually describes, and the season chip is the
+       * separate judgment layered on top. Collapsing them would make a
+       * peak-season demotion look like a worse climate. */
+      const seasonNote = r.seasonNote
+        ? `<div class="season-note">&#8627; ${esc(r.seasonNote)}</div>` : '';
+
       return `<div class="ranked-item${isSel ? ' is-selected' : ''}">
         <div class="rank-badge">${r.rank}</div>
         <div class="ranked-item-body">
           <div class="name">${esc(r.dest.name)} <span class="country">${esc(r.dest.country)}</span>${
             isEstimated(r.dest.id) ? ` <span class="est-tag" title="${EST_TITLE}">est.</span>` : ''}</div>
           <div class="rationale">${esc(r.rationale)}</div>
+          ${seasonNote}
+        </div>
+        <div class="score-cell">
+          <div class="score-climate"><span class="n">${r.climateScore}</span> climate</div>
+          <div class="season-chip season-${esc(r.season)}">${r.season === 'off' ? 'off-season' : esc(r.season) + ' season'}</div>
         </div>
         <button type="button"
                 class="select-toggle${isSel ? ' selected' : ''}"
@@ -185,7 +197,7 @@
     return out.join('');
   }
 
-  /* ---- step 5: climate & weather ---- */
+  /* ---- step 6: climate & weather ---- */
   function renderClimateTiles(container, selected, state, months, climate) {
     if (!selected.length) {
       container.innerHTML = padSlots([], 3);
@@ -223,7 +235,7 @@
     container.innerHTML = padSlots(cells, 3);
   }
 
-  /* ---- step 6: seasonality & pricing ---- */
+  /* ---- step 7: seasonality & pricing ---- */
   function renderSeasonalityTiles(container, selected, months) {
     if (!selected.length) {
       container.innerHTML = padSlots([], 3);
@@ -260,7 +272,7 @@
     container.innerHTML = padSlots(cells, 3);
   }
 
-  /* ---- step 7: flights (MOCK) ---- */
+  /* ---- step 8: flights (MOCK) ---- */
   function haversineMiles(a, b) {
     const R = 3958.8, toRad = d => d * Math.PI / 180;
     const dLat = toRad(b.lat - a.lat), dLon = toRad(b.lon - a.lon);

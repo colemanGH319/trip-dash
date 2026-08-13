@@ -14,7 +14,7 @@
  * No API key required. https://open-meteo.com/en/docs/historical-weather-api
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -156,6 +156,8 @@ if (failures.length) {
   process.exit(1);
 }
 
+const source = Object.fromEntries(Object.keys(results).map(id => [id, 'era5']));
+
 const out = `/* climate-data.js — GENERATED FILE, DO NOT EDIT BY HAND.
  *
  * Source:  Open-Meteo ERA5 reanalysis archive (https://open-meteo.com)
@@ -166,15 +168,25 @@ const out = `/* climate-data.js — GENERATED FILE, DO NOT EDIT BY HAND.
  *          high/low  mean daily max/min, °F
  *          rainPct   % of days with >= ${RAIN_DAY_MM}mm precipitation
  *          precipMm  mean monthly precipitation total, mm
+ *
+ * Every destination here is observed, so CLIMATE_SOURCE is uniformly 'era5'.
+ * It is emitted even so: the UI reads it to report provenance, and a missing
+ * export makes the footer claim ZERO observed destinations at the exact moment
+ * they all became real. Same shape as scripts/estimate-climate.mjs writes.
  */
 
 window.CLIMATE = ${JSON.stringify(results)};
+
+window.CLIMATE_SOURCE = ${JSON.stringify(source)};
 `;
 
 mkdirSync(resolve(ROOT, 'js'), { recursive: true });
 writeFileSync(resolve(ROOT, 'js/climate-data.js'), out);
 
-rmSync(CACHE_PATH, { force: true });
+/* The cache is deliberately NOT deleted on success. It is the accumulated record
+ * of every observation ever fetched, and the only thing that makes a re-run
+ * resumable — deleting it meant a later scripts/estimate-climate.mjs run found
+ * no data and no ANCHORS row for the observed cities, and exited 1. */
 
 const kb = (Buffer.byteLength(out) / 1024).toFixed(1);
 console.log(`\nWrote js/climate-data.js — ${Object.keys(results).length} destinations, ${kb} KB`);

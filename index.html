@@ -95,6 +95,32 @@
     </section>
   </div>
 
+  <!-- ============================================================
+       STEP 3 — an OPTIONAL modifier on the ranking, not a third primary
+       input. Deliberately lighter-weight than boxes 1 and 2: at "ignore"
+       it does nothing at all and the ranking is pure climate.
+       ============================================================ -->
+  <section class="box secondary-input" aria-labelledby="season-h">
+    <div class="secondary-input-head">
+      <h2 id="season-h">3 &middot; Crowds &amp; Price</h2>
+      <span class="optional-tag">optional</span>
+    </div>
+    <p class="caption">
+      How much should tourist season count against a destination? This adjusts the
+      ranking on top of the climate score &mdash; it never replaces it. At
+      <strong>ignore</strong> the list below is pure climate fit.
+    </p>
+    <div class="field-row">
+      <span class="visually-hidden" id="season-label">Crowds and price weighting</span>
+      <div class="toggle-group" role="group" aria-labelledby="season-label">
+        <button type="button" class="toggle-btn" data-season="ignore" aria-pressed="true">Ignore</button>
+        <button type="button" class="toggle-btn" data-season="some" aria-pressed="false">Some</button>
+        <button type="button" class="toggle-btn" data-season="alot" aria-pressed="false">A lot</button>
+      </div>
+    </div>
+    <p class="caption" id="season-explainer" style="margin: 8px 0 0;"></p>
+  </section>
+
   <div class="funnel-arrow">&darr; generates &darr;</div>
 
   <!-- ============================================================
@@ -102,13 +128,10 @@
        ============================================================ -->
   <section class="box ranked-box" aria-labelledby="ranked-h">
     <div class="ranked-header-row">
-      <h2 id="ranked-h">3 &middot; Ranked Destinations</h2>
+      <h2 id="ranked-h">4 &middot; Ranked Destinations</h2>
       <div class="selection-counter" id="selection-counter" aria-live="polite">0/3 selected</div>
     </div>
-    <p class="caption" id="ranked-caption">
-      Ordered by fit against your date window and climate preference.
-      Select up to 3 to send to the comparison tiles below.
-    </p>
+    <p class="caption" id="ranked-caption"></p>
 
     <div class="ranked-list" id="ranked-list"></div>
 
@@ -116,7 +139,7 @@
       Showing the top 8 of <span id="pool-size">&mdash;</span> candidates.
       At 3/3 the remaining rows lock &mdash; deselect one to swap.
     </p>
-    <div class="reactivity">&#8635; re-ranks when date window or climate preference changes</div>
+    <div class="reactivity">&#8635; re-ranks when date window, climate preference, or crowds &amp; price weighting changes</div>
   </section>
 
   <div class="funnel-arrow">&darr; selected sent to &darr;</div>
@@ -124,7 +147,7 @@
   <!-- ============================================================
        STEP 4 — map of the whole ranked set, selection highlighted.
        ============================================================ -->
-  <div class="section-label"><span class="num">4</span> Map</div>
+  <div class="section-label"><span class="num">5</span> Map</div>
   <section class="box map-box" aria-labelledby="map-h">
     <h2 id="map-h" class="visually-hidden">Map of ranked destinations</h2>
     <div id="map-container"></div>
@@ -138,15 +161,15 @@
   <!-- ============================================================
        STEPS 5-7 — side-by-side comparison of the selected set.
        ============================================================ -->
-  <div class="section-label"><span class="num">5</span> Climate &amp; Weather</div>
+  <div class="section-label"><span class="num">6</span> Climate &amp; Weather</div>
   <div class="compare-grid" id="climate-grid"></div>
   <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
 
-  <div class="section-label"><span class="num">6</span> Seasonality &amp; Pricing</div>
+  <div class="section-label"><span class="num">7</span> Seasonality &amp; Pricing</div>
   <div class="compare-grid" id="seasonality-grid"></div>
   <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
 
-  <div class="section-label"><span class="num">7</span> Flights</div>
+  <div class="section-label"><span class="num">8</span> Flights</div>
   <div class="compare-grid" id="flights-grid"></div>
   <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
 
@@ -157,11 +180,12 @@
       Observed data is 2015&ndash;2024 daily records from the ERA5 reanalysis archive (Open-Meteo),
       reduced to per-month normals; &ldquo;rain chance&rdquo; is the share of days in that month
       recording &ge;1mm of precipitation.
-      Estimated destinations are <strong>modelled</strong> from each location&rsquo;s documented climate
-      &mdash; they carry an <span class="est-tag">est.</span> tag in the ranked list and a banner on their tile.
+      <span id="provenance-estimates" hidden>Estimated destinations are <strong>modelled</strong> from each
+      location&rsquo;s documented climate &mdash; they carry an <span class="est-tag">est.</span> tag in the
+      ranked list and a banner on their tile.
       Open-Meteo rate-limits long historical pulls, so the fetch takes several passes;
       re-run <code>node scripts/fetch-climate.mjs</code> until it completes, then
-      <code>node scripts/estimate-climate.mjs</code>, to replace every estimate with observations.
+      <code>node scripts/estimate-climate.mjs</code>, to replace every estimate with observations.</span>
     </p>
     <p>
       <strong>Seasonality &amp; Pricing</strong> is hand-authored per destination &mdash; researched

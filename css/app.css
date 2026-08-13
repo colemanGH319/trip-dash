@@ -92,16 +92,6 @@ header.app-header .meta {
   line-height: 1.4;
   font-style: italic;
 }
-.placeholder-fill {
-  border: 1px dashed #999;
-  background: repeating-linear-gradient(
-    45deg, #f4f4f2, #f4f4f2 10px, #eaeae7 10px, #eaeae7 20px
-  );
-  color: #888;
-  font-size: 11px;
-  text-align: center;
-  padding: 14px 8px;
-}
 .reactivity {
   margin-top: 8px;
   font-size: 10px;
@@ -149,6 +139,27 @@ select:focus-visible {
   border-color: #1f1f1f;
 }
 .primary-inputs .box h2 { font-size: 14px; }
+
+/* Deliberately lighter than .primary-inputs .box (1px vs 3px border, muted
+ * ground): this modifies the ranking, it is not a third thing you must answer. */
+.secondary-input {
+  margin-top: 16px;
+  background: #faf8f2;
+}
+.secondary-input h2 { font-size: 13px; }
+.secondary-input-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.optional-tag {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8a8a8a;
+  border: 1px solid #d5d5d5;
+  padding: 0 4px;
+}
 
 .date-window-controls {
   display: flex;
@@ -346,6 +357,40 @@ select:focus-visible {
 .ranked-item-body .name { font-weight: bold; }
 .ranked-item-body .country { color: #888; font-weight: normal; }
 .ranked-item-body .rationale { color: #666; font-size: 11px; }
+/* Only rendered when the crowds & price setting actually moved the row, so its
+ * presence is itself the signal that season is in play. */
+.ranked-item-body .season-note {
+  color: #7a6a3d;
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+/* Score is split into climate + season so a peak-season demotion never reads as
+ * a worse climate. Fixed width keeps the column aligned down the list. */
+.score-cell {
+  flex-shrink: 0;
+  width: 88px;
+  text-align: right;
+  font-size: 10px;
+  color: #777;
+}
+.score-cell .score-climate .n {
+  font-size: 15px;
+  font-weight: bold;
+  color: #1f1f1f;
+}
+.season-chip {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 0 4px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  border: 1px solid #ccc;
+  color: #666;
+}
+.season-chip.season-peak { border-color: #b08a8a; color: #8a5252; background: #f7eded; }
+.season-chip.season-shoulder { border-color: #c2b38a; color: #7a6a3d; background: #f7f3e8; }
+.season-chip.season-off { border-color: #9db08a; color: #556b3d; background: #eff4e9; }
 .select-toggle {
   flex-shrink: 0;
   border: 1px solid #333;
@@ -547,4 +592,5 @@ footer.changelog p { margin: 0 0 8px; }
   .field-row label { width: auto; }
   .ranked-item { flex-wrap: wrap; }
   .ranked-item-body { flex-basis: 60%; }
+  .score-cell { width: auto; text-align: left; }
 }

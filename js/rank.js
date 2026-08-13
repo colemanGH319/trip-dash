@@ -54,6 +54,21 @@
     }
   };
 
+  /* ---- Crowds & price weighting ---------------------------------------
+   *
+   * Season is a SECOND opinion, not a competing ranking. It is applied as a
+   * delta on top of a finished climate score rather than folded into the
+   * penalty sum, so the two stay separable and the UI can show "88 climate ·
+   * off-season" instead of one opaque number. At 'ignore' the delta is exactly
+   * zero and the ordering is bit-for-bit the pure-climate ranking.
+   *
+   * Peak is penalised at full weight; off-season is rewarded at half. The
+   * asymmetry is deliberate — peak season reliably means crowds and higher
+   * prices, whereas off-season is only sometimes a bargain and is sometimes
+   * off for a reason (things shut, boats stop running).
+   */
+  const SEASON_WEIGHTS = { ignore: 0, some: 8, alot: 18 };
+
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
   const MONTH_ABBR = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -156,16 +171,37 @@
       penalty += Math.max(0, 35 - n.rainPct) * 0.5;
     }
 
-    const score = clamp(Math.round(100 - penalty), 0, 100);
-    const bucket = bucketFor(score);
+    /* The bucket describes CLIMATE match quality, so it is read off the climate
+     * score alone — a peak-season demotion must not turn an "excellent" climate
+     * into a "good" one. The season adjustment rides on top. */
+    const climateScore = clamp(Math.round(100 - penalty), 0, 100);
+    const bucket = bucketFor(climateScore);
+
+    const season = seasonFor(dest, months);
+    const w = SEASON_WEIGHTS[state.seasonWeight] || 0;
+    const seasonDelta = season === 'peak' ? -w : season === 'off' ? Math.round(w / 2) : 0;
 
     return {
       dest,
       normals: n,
-      score,
+      climateScore,
+      season,
+      seasonDelta,
+      score: clamp(climateScore + seasonDelta, 0, 100),
       bucket,
-      rationale: rationaleFor(bucket, n, state, preset)
+      rationale: rationaleFor(bucket, n, state, preset),
+      seasonNote: seasonNoteFor(season, seasonDelta)
     };
+  }
+
+  /* Second rationale line, shown only when season actually moved the row. At
+   * 'ignore' this is always null and the list looks exactly as it did before
+   * the control existed. */
+  function seasonNoteFor(season, seasonDelta) {
+    if (!seasonDelta) return null;
+    return season === 'peak'
+      ? 'ranked down: peak season — crowds and higher prices'
+      : 'ranked up: off-season — fewer crowds, lower prices';
   }
 
   /* Full ranking, best first. Ties broken by name so ordering is stable across
@@ -197,7 +233,7 @@
   }
 
   root.RANK = {
-    PRESETS, MONTH_NAMES, MONTH_ABBR,
+    PRESETS, SEASON_WEIGHTS, MONTH_NAMES, MONTH_ABBR,
     rank, scoreDestination, monthsForState, normalsFor, seasonFor, describeWindow
   };
 })(typeof window !== 'undefined' ? window : globalThis);
