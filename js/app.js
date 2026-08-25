@@ -10,6 +10,14 @@
   const { RANK, RENDER, DESTINATIONS } = window;
   const TOP_N = 8;
   const MAX_SELECTED = 3;
+  const ANY_SETTING = '__any__';
+
+  /* The rain weight is a tuning constant, not a number worth showing — describe
+   * what it means for the trip instead. */
+  const RAIN_SENSITIVITY = w =>
+    w >= 0.7 ? 'heavily — a wet forecast sinks a destination'
+      : w >= 0.45 ? 'moderately'
+        : 'lightly — showers are expected, not a defect';
 
   const $ = id => document.getElementById(id);
 
@@ -29,8 +37,7 @@
     startDate: '2027-01-10',
     endDate: '2027-01-20',
     chip: 'warm-sunny',
-    tempMin: 75,
-    tempMax: 90,
+    settings: [],             // empty = no opinion, every destination in play
     seasonWeight: 'ignore',   // ranking starts as pure climate fit
     origin: 'jfk',
     selected: []
@@ -77,6 +84,18 @@
                aria-pressed="${key === state.chip}">${p.label}</button>`).join('');
   }
 
+  /* Settings are multi-select, so unlike the climate chips there is no state in
+   * which exactly one is pressed — which leaves no obvious way back to the full
+   * pool once two or three are on. Hence an explicit "Any setting" chip that
+   * clears the array; it reads as the default rather than as a sixth filter. */
+  function buildSettingChips() {
+    const any = `<button type="button" class="pref-chip" data-setting="${ANY_SETTING}"
+               aria-pressed="${!state.settings.length}">Any setting</button>`;
+    $('setting-row').innerHTML = any + Object.entries(RANK.SETTINGS).map(([key, sMeta]) =>
+      `<button type="button" class="pref-chip" data-setting="${key}"
+               aria-pressed="${state.settings.includes(key)}">${sMeta.label}</button>`).join('');
+  }
+
   /* ================= control <-> state sync ================= */
 
   function syncControls() {
@@ -91,6 +110,11 @@
     document.querySelectorAll('[data-chip]').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.chip === state.chip));
     });
+    document.querySelectorAll('[data-setting]').forEach(btn => {
+      const k = btn.dataset.setting;
+      btn.setAttribute('aria-pressed', String(
+        k === ANY_SETTING ? !state.settings.length : state.settings.includes(k)));
+    });
 
     document.querySelectorAll('[data-season]').forEach(btn => {
       btn.setAttribute('aria-pressed', String(btn.dataset.season === state.seasonWeight));
@@ -103,15 +127,15 @@
     $('start-date').value = state.startDate;
     $('end-date').value = state.endDate;
 
-    $('temp-min').value = String(state.tempMin);
-    $('temp-max').value = String(state.tempMax);
-    $('temp-range-readout').textContent = `${state.tempMin}°F – ${state.tempMax}°F`;
-
-    const lo = Number($('temp-min').min), hi = Number($('temp-min').max);
-    const pct = v => ((v - lo) / (hi - lo)) * 100;
-    const fill = $('temp-range-fill');
-    fill.style.left = pct(state.tempMin) + '%';
-    fill.style.right = (100 - pct(state.tempMax)) + '%';
+    /* Retiring the slider removed the one place the target temperature was
+     * visible as a number. The chip still has a band and it still drives the
+     * score, so state it outright rather than leaving "Mild" to be guessed at. */
+    const preset = RANK.PRESETS[state.chip];
+    $('chip-explainer').textContent =
+      `Targets a daily high of ${preset.range[0]}–${preset.range[1]}°F` +
+      (preset.requiresSnow
+        ? ', and requires cold nights with enough moisture for actual snow.'
+        : `, and weights rain ${RAIN_SENSITIVITY(preset.rainWeight)}.`);
 
     $('exact-summary').textContent = state.mode === 'exact'
       ? `Covers: ${RANK.monthsForState(state).map(m => RANK.MONTH_NAMES[m - 1]).join(', ') || '—'}`
@@ -124,7 +148,18 @@
     syncControls();
 
     const months = RANK.monthsForState(state);
-    const ranked = RANK.rank(state, DESTINATIONS, CLIMATE);
+
+    /* Setting is a hard filter, so it narrows the POOL before anything is
+     * scored — as opposed to Crowds & Price, which adjusts finished scores. */
+    const pool = DESTINATIONS.filter(d => RANK.matchesSetting(d, state.settings));
+    const ranked = RANK.rank(state, pool, CLIMATE);
+
+    /* A filter change can strand an already-selected destination outside the
+     * pool, where it would vanish from the list but stay in state.selected —
+     * invisible and impossible to remove. Drop those, and say so, rather than
+     * leaving a comparison silently short a column. */
+    const dropped = state.selected.filter(id => !pool.some(d => d.id === id));
+    if (dropped.length) state.selected = state.selected.filter(id => !dropped.includes(id));
 
     // Auto-seed the comparison on very first paint so the page arrives with
     // something to look at rather than three empty slots.
@@ -142,16 +177,26 @@
       .map((r, i) => ({ ...r, rank: i + 1 }))
       .filter(r => r.rank <= TOP_N || state.selected.includes(r.dest.id));
 
-    RENDER.renderRankedList($('ranked-list'), display, state.selected, MAX_SELECTED);
+    RENDER.renderRankedList($('ranked-list'), display, state.selected, MAX_SELECTED,
+      pool.length ? null : `No destination matches ${settingLabels() || 'that setting'}. Remove a setting to widen the pool.`);
 
     /* Climate normals are year-independent, so the year selector cannot change
      * the ranking — its honest job is to label the query. describeWindow is the
      * only thing that reads state.year. */
     $('ranked-caption').textContent =
-      `Ordered by fit for ${RANK.describeWindow(state)}. Select up to ${MAX_SELECTED} to compare below.`;
+      `Ordered by fit for ${RANK.describeWindow(state)}. Select up to ${MAX_SELECTED} to compare below.`
+      + (dropped.length
+        ? `  ${dropped.length} selection${dropped.length > 1 ? 's' : ''} dropped — outside your setting filter.`
+        : '');
+
+    /* The pool count is the whole feedback loop for the filter — without it a
+     * setting that removes 35 candidates looks identical to one that removes 2. */
+    $('setting-explainer').textContent = state.settings.length
+      ? `${pool.length} of ${DESTINATIONS.length} destinations match ${settingLabels()}.`
+      : `All ${DESTINATIONS.length} destinations in play.`;
 
     $('selection-counter').textContent = `${state.selected.length}/${MAX_SELECTED} selected`;
-    $('pool-size').textContent = String(DESTINATIONS.length);
+    $('pool-size').textContent = String(pool.length);
 
     // Tiles follow rank order, not click order, so the columns don't reshuffle
     // as you add and remove destinations.
@@ -161,6 +206,15 @@
     RENDER.renderClimateTiles($('climate-grid'), selectedResults, state, months, CLIMATE);
     RENDER.renderSeasonalityTiles($('seasonality-grid'), selectedResults, months);
     RENDER.renderFlightTiles($('flights-grid'), selectedResults, months, state);
+  }
+
+  /* Reads as prose in a sentence: "coast or mountains". Unknown keys are skipped
+   * rather than thrown on — state is reachable from the console via window.__app. */
+  function settingLabels() {
+    return state.settings
+      .filter(k => RANK.SETTINGS[k])
+      .map(k => RANK.SETTINGS[k].label.toLowerCase())
+      .join(' or ');
   }
 
   /* ================= events ================= */
@@ -200,11 +254,17 @@
 
     if (btn.dataset.chip) {
       state.chip = btn.dataset.chip;
-      // Chips re-seed the slider (see the design note in rank.js) — the chip
-      // owns "what kind of trip", the slider owns temperature from here on.
-      const [lo, hi] = RANK.PRESETS[state.chip].range;
-      state.tempMin = lo;
-      state.tempMax = hi;
+      return render();
+    }
+
+    if (btn.dataset.setting) {
+      const k = btn.dataset.setting;
+      if (k === ANY_SETTING) state.settings = [];
+      else {
+        const i = state.settings.indexOf(k);
+        if (i >= 0) state.settings.splice(i, 1);
+        else state.settings.push(k);
+      }
       return render();
     }
   });
@@ -214,16 +274,6 @@
   $('origin-select').addEventListener('change', e => { state.origin = e.target.value; render(); });
   $('start-date').addEventListener('change', e => { state.startDate = e.target.value; render(); });
   $('end-date').addEventListener('change', e => { state.endDate = e.target.value; render(); });
-
-  // Keep the two thumbs from crossing; 2°F is the narrowest useful band.
-  $('temp-min').addEventListener('input', e => {
-    state.tempMin = Math.min(Number(e.target.value), state.tempMax - 2);
-    render();
-  });
-  $('temp-max').addEventListener('input', e => {
-    state.tempMax = Math.max(Number(e.target.value), state.tempMin + 2);
-    render();
-  });
 
   /* ================= boot ================= */
 
@@ -245,10 +295,34 @@
     document.getElementById('provenance-estimates').hidden = est === 0;
   })();
 
+  /* Setting tags are hand-entered on 54 destinations, same as seasonality, so
+   * validate them the same way. Lives here rather than in destinations.js
+   * because RANK.SETTINGS is the single source of truth for the key list and
+   * destinations.js loads first. */
+  (function validateSettings() {
+    const keys = Object.keys(RANK.SETTINGS);
+    const problems = [];
+    DESTINATIONS.forEach(d => {
+      if (!Array.isArray(d.settings) || !d.settings.length) {
+        problems.push(`${d.id}: no settings`);
+        return;
+      }
+      d.settings.filter(t => !keys.includes(t))
+        .forEach(t => problems.push(`${d.id}: unknown setting "${t}"`));
+    });
+    // An empty category is a chip that can only ever produce a dead end.
+    keys.filter(k => !DESTINATIONS.some(d => d.settings && d.settings.includes(k)))
+      .forEach(k => problems.push(`setting "${k}" matches no destination`));
+    if (problems.length) {
+      console.error('[destinations] setting validation failed:\n' + problems.join('\n'));
+    }
+  })();
+
   buildMonthGrid();
   buildYearSelect();
   buildOriginSelect();
   buildChips();
+  buildSettingChips();
   render();
 
   // Exposed for headless verification and console poking.
