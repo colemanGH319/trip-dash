@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
 
-  const { MONTH_ABBR, MONTH_NAMES, seasonFor } = root.RANK;
+  const { MONTH_ABBR, MONTH_NAMES, seasonFor, PRESETS } = root.RANK;
 
   /* ---- flights mock configuration -------------------------------------
    * ALL OF THIS IS INVENTED. There is no flight API in v1. Prices are a base
@@ -110,9 +110,10 @@
   }
 
   /* ---- ranked list ---- */
-  function renderRankedList(container, top, selectedIds, maxSelected) {
+  function renderRankedList(container, top, selectedIds, maxSelected, emptyMessage) {
     if (!top.length) {
-      container.innerHTML = `<div class="empty-state">No destinations to rank &mdash; pick at least one month in the date window above.</div>`;
+      container.innerHTML = `<div class="empty-state">${emptyMessage ||
+        'No destinations to rank &mdash; pick at least one month in the date window above.'}</div>`;
       return;
     }
     const atCap = selectedIds.length >= maxSelected;
@@ -168,9 +169,12 @@
 
     const clampY = y => Math.max(Y0, Math.min(Y1, y));
 
-    // Target temperature band from the slider, drawn behind the bars.
-    const bandTop = clampY(yFor(state.tempMax));
-    const bandBottom = clampY(yFor(state.tempMin));
+    // Target temperature band, drawn behind the bars. It comes from the selected
+    // climate chip, which is the sole owner of the target — so the band answers
+    // "which months of the year does this place actually hit what I asked for".
+    const preset = PRESETS[state.chip] || PRESETS['warm-sunny'];
+    const bandTop = clampY(yFor(preset.range[1]));
+    const bandBottom = clampY(yFor(preset.range[0]));
     const band = bandBottom > bandTop
       ? `<rect class="target-band" x="${X0}" y="${bandTop}" width="${X1 - X0}" height="${bandBottom - bandTop}"/>
          <line class="target-line" x1="${X0}" y1="${bandTop}" x2="${X1}" y2="${bandTop}"/>

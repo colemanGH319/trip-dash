@@ -10,13 +10,16 @@
 
   /* ---- Climate preference presets -------------------------------------
    *
-   * Design note: the chip and the temperature slider would double-count each
-   * other if both independently drove the temperature score. So they're split —
-   * the chip OWNS the non-temperature judgment (how much rain ruins this kind of
-   * trip, whether snow is the point), and merely SEEDS the slider's default
-   * range. Once seeded, the slider is the sole authority on temperature, and the
-   * user is free to drag it away from the preset. The two inputs cooperate
-   * instead of fighting.
+   * Design note: a chip is the WHOLE climate preference. It owns the target
+   * temperature band AND the non-temperature judgment (how much rain ruins this
+   * kind of trip, whether snow is the point). An earlier version paired each chip
+   * with a free temperature slider, which meant two controls could disagree about
+   * the same query and the chip's label stopped describing what the ranking was
+   * doing. One input, one meaning — "warm & sunny" is a claim about rain as much
+   * as about degrees, and those are not separable knobs.
+   *
+   * `range` is [lowTarget, highTarget] on the daily HIGH, in °F. Zero penalty
+   * inside the band, linear outside it.
    */
   const PRESETS = {
     'warm-sunny': {
@@ -53,6 +56,35 @@
       requiresSnow: true
     }
   };
+
+  /* ---- Setting -------------------------------------------------------
+   *
+   * The second categorical axis: what KIND of place, independent of weather.
+   * Unlike climate and season this is a hard filter on the candidate pool, not a
+   * score — a beach town is not a near-miss for someone who asked for mountains,
+   * it is simply the wrong answer, and burying it at rank 40 with a point
+   * deduction would be pretending otherwise.
+   *
+   * Most destinations carry several. Cape Town is genuinely all three of coast,
+   * mountains and city, and forcing a single primary tag would make the filter
+   * lie about the place.
+   */
+  const SETTINGS = {
+    coast:       { label: 'Beach & coast' },
+    mountains:   { label: 'Mountains & alpine' },
+    city:        { label: 'City & culture' },
+    desert:      { label: 'Desert' },
+    wilderness:  { label: 'Wilderness & wildlife' },
+    countryside: { label: 'Countryside & villages' }
+  };
+
+  /* Empty selection means "no opinion", not "match nothing" — the filter can only
+   * ever narrow the pool deliberately, never silently empty it. Multiple settings
+   * are OR'd: "coast or mountains", not "coastal mountains". */
+  function matchesSetting(dest, settings) {
+    if (!settings || !settings.length) return true;
+    return settings.some(s => dest.settings.includes(s));
+  }
 
   /* ---- Crowds & price weighting ---------------------------------------
    *
@@ -124,7 +156,8 @@
 
   /* One-line "why this ranked here", in the wireframe's established voice.
    * At most one qualifier so the row stays scannable. */
-  function rationaleFor(bucket, n, state, preset) {
+  function rationaleFor(bucket, n, preset) {
+    const [tLo, tHi] = preset.range;
     // Below freezing that precipitation is falling as snow, so calling it "rain
     // chance" in a snow-seeking query is actively misleading.
     const wetLabel = preset.requiresSnow ? 'precip days' : 'rain chance';
@@ -133,8 +166,8 @@
 
     if (preset.requiresSnow && n.low > 34) qualifier = 'likely too mild for snow';
     else if (preset.requiresSnow && (n.precipMm < 30 || n.rainPct < 22)) qualifier = 'cold but dry — little snowfall';
-    else if (n.high > state.tempMax + 3) qualifier = 'warmer than target';
-    else if (n.high < state.tempMin - 3) qualifier = 'cooler than target';
+    else if (n.high > tHi + 3) qualifier = 'warmer than target';
+    else if (n.high < tLo - 3) qualifier = 'cooler than target';
     else if (!preset.requiresSnow && n.rainPct >= 55) qualifier = 'frequent rain';
     else if (!preset.requiresSnow && n.rainPct <= 8) qualifier = 'very dry';
     else if (preset.swingWeight && n.high - n.low > 30) qualifier = 'big day/night swing';
@@ -144,14 +177,15 @@
 
   function scoreDestination(dest, state, climate, months) {
     const preset = PRESETS[state.chip] || PRESETS['warm-sunny'];
+    const [tLo, tHi] = preset.range;
     const n = normalsFor(dest.id, months, climate);
     if (!n) return null;
 
     let penalty = 0;
 
-    // 1. Temperature — zero inside the target band, linear outside it.
-    if (n.high > state.tempMax) penalty += (n.high - state.tempMax) * OVER_TEMP_WEIGHT;
-    else if (n.high < state.tempMin) penalty += (state.tempMin - n.high) * UNDER_TEMP_WEIGHT;
+    // 1. Temperature — zero inside the chip's target band, linear outside it.
+    if (n.high > tHi) penalty += (n.high - tHi) * OVER_TEMP_WEIGHT;
+    else if (n.high < tLo) penalty += (tLo - n.high) * UNDER_TEMP_WEIGHT;
 
     // 2. Rain, weighted by how much this trip type cares.
     penalty += n.rainPct * preset.rainWeight;
@@ -189,7 +223,7 @@
       seasonDelta,
       score: clamp(climateScore + seasonDelta, 0, 100),
       bucket,
-      rationale: rationaleFor(bucket, n, state, preset),
+      rationale: rationaleFor(bucket, n, preset),
       seasonNote: seasonNoteFor(season, seasonDelta)
     };
   }
@@ -233,7 +267,8 @@
   }
 
   root.RANK = {
-    PRESETS, SEASON_WEIGHTS, MONTH_NAMES, MONTH_ABBR,
-    rank, scoreDestination, monthsForState, normalsFor, seasonFor, describeWindow
+    PRESETS, SETTINGS, SEASON_WEIGHTS, MONTH_NAMES, MONTH_ABBR,
+    rank, scoreDestination, monthsForState, normalsFor, seasonFor, describeWindow,
+    matchesSetting
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -73,36 +73,42 @@
       <h2 id="climate-h">2 &middot; Climate Preference</h2>
       <p class="caption">
         The kind of weather you want (not the same as the Climate &amp; Weather tiles below,
-        which report what a destination actually gets). Picking a chip re-seeds the
-        temperature range; you can then adjust it freely.
+        which report what a destination actually gets). Each preference carries its own
+        target temperature <em>and</em> its own tolerance for rain &mdash; &ldquo;warm &amp; sunny&rdquo;
+        is a claim about both.
       </p>
 
       <div class="chip-row" id="chip-row" role="group" aria-label="Climate preference"></div>
-
-      <div class="temp-range-control">
-        <div class="label-row">
-          <span>Target daytime high</span>
-          <span id="temp-range-readout">75&deg;F &ndash; 90&deg;F</span>
-        </div>
-        <div class="range-pair">
-          <div class="temp-range-track"><div class="temp-range-fill" id="temp-range-fill"></div></div>
-          <label class="visually-hidden" for="temp-min">Minimum target temperature</label>
-          <input type="range" id="temp-min" min="0" max="110" step="1" value="75">
-          <label class="visually-hidden" for="temp-max">Maximum target temperature</label>
-          <input type="range" id="temp-max" min="0" max="110" step="1" value="90">
-        </div>
-      </div>
+      <p class="caption chip-explainer" id="chip-explainer"></p>
     </section>
   </div>
 
   <!-- ============================================================
-       STEP 3 — an OPTIONAL modifier on the ranking, not a third primary
-       input. Deliberately lighter-weight than boxes 1 and 2: at "ignore"
+       STEP 3 — the second categorical axis. Unlike Crowds & Price below,
+       this is a HARD FILTER on the candidate pool rather than a weighting:
+       a beach town is not a near-miss for someone who asked for mountains.
+       With nothing selected it is a no-op and all destinations are in play.
+       ============================================================ -->
+  <section class="box" aria-labelledby="setting-h">
+    <h2 id="setting-h">3 &middot; Setting</h2>
+    <p class="caption">
+      What kind of place. This <strong>filters</strong> the candidate pool rather than
+      scoring it &mdash; unmatched destinations are removed, not demoted. Pick several to
+      widen the pool (&ldquo;coast <em>or</em> mountains&rdquo;); many places are more than
+      one. With <strong>any setting</strong> selected, all destinations are in play.
+    </p>
+    <div class="chip-row" id="setting-row" role="group" aria-label="Setting"></div>
+    <p class="caption chip-explainer" id="setting-explainer"></p>
+  </section>
+
+  <!-- ============================================================
+       STEP 4 — an OPTIONAL modifier on the ranking, not a primary
+       input. Deliberately lighter-weight than boxes 1-3: at "ignore"
        it does nothing at all and the ranking is pure climate.
        ============================================================ -->
   <section class="box secondary-input" aria-labelledby="season-h">
     <div class="secondary-input-head">
-      <h2 id="season-h">3 &middot; Crowds &amp; Price</h2>
+      <h2 id="season-h">4 &middot; Crowds &amp; Price</h2>
       <span class="optional-tag">optional</span>
     </div>
     <p class="caption">
@@ -124,11 +130,11 @@
   <div class="funnel-arrow">&darr; generates &darr;</div>
 
   <!-- ============================================================
-       STEP 3 — ranked output of steps 1+2.
+       STEP 5 — ranked output of steps 1-4.
        ============================================================ -->
   <section class="box ranked-box" aria-labelledby="ranked-h">
     <div class="ranked-header-row">
-      <h2 id="ranked-h">4 &middot; Ranked Destinations</h2>
+      <h2 id="ranked-h">5 &middot; Ranked Destinations</h2>
       <div class="selection-counter" id="selection-counter" aria-live="polite">0/3 selected</div>
     </div>
     <p class="caption" id="ranked-caption"></p>
@@ -139,15 +145,15 @@
       Showing the top 8 of <span id="pool-size">&mdash;</span> candidates.
       At 3/3 the remaining rows lock &mdash; deselect one to swap.
     </p>
-    <div class="reactivity">&#8635; re-ranks when date window, climate preference, or crowds &amp; price weighting changes</div>
+    <div class="reactivity">&#8635; re-ranks when date window, climate preference, setting, or crowds &amp; price weighting changes</div>
   </section>
 
   <div class="funnel-arrow">&darr; selected sent to &darr;</div>
 
   <!-- ============================================================
-       STEP 4 — map of the whole ranked set, selection highlighted.
+       STEP 6 — map of the whole ranked set, selection highlighted.
        ============================================================ -->
-  <div class="section-label"><span class="num">5</span> Map</div>
+  <div class="section-label"><span class="num">6</span> Map</div>
   <section class="box map-box" aria-labelledby="map-h">
     <h2 id="map-h" class="visually-hidden">Map of ranked destinations</h2>
     <div id="map-container"></div>
@@ -161,15 +167,15 @@
   <!-- ============================================================
        STEPS 5-7 — side-by-side comparison of the selected set.
        ============================================================ -->
-  <div class="section-label"><span class="num">6</span> Climate &amp; Weather</div>
+  <div class="section-label"><span class="num">7</span> Climate &amp; Weather</div>
   <div class="compare-grid" id="climate-grid"></div>
   <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
 
-  <div class="section-label"><span class="num">7</span> Seasonality &amp; Pricing</div>
+  <div class="section-label"><span class="num">8</span> Seasonality &amp; Pricing</div>
   <div class="compare-grid" id="seasonality-grid"></div>
   <div class="reactivity">&#8635; updates when date window, climate preference, or ranked-list selection changes</div>
 
-  <div class="section-label"><span class="num">8</span> Flights</div>
+  <div class="section-label"><span class="num">9</span> Flights</div>
   <div class="tile-controls">
     <label for="origin-select">Departing from</label>
     <select class="control" id="origin-select"></select>
